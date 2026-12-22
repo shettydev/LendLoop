@@ -43,26 +43,26 @@ n8n/            docker-compose, setup script, exported workflows
 ## Success criteria
 
 Public page
-- [ ] Signed-out visitors see the tagline, a Clerk sign-in button, and available tools with name and category only.
+- [x] Signed-out visitors see the tagline, a Clerk sign-in button, and available tools with name and category only.
 
 Access control, enforced in Convex and covered by tests
-- [ ] Every non-public function rejects anonymous callers.
-- [ ] Users can edit and delete only their own tools, and act only on loans they are part of, in the right role.
-- [ ] Only an admin can remove any listing, view all loans, or change Trusted Lender.
-- [ ] No public function returns an email address.
+- [x] Every non-public function rejects anonymous callers.
+- [x] Users can edit and delete only their own tools, and act only on loans they are part of, in the right role.
+- [x] Only an admin can remove any listing, view all loans, or change Trusted Lender.
+- [x] No public function returns an email address.
 
 Lending
-- [ ] Request, approve, decline, cancel and return work. Overlapping approvals are rejected.
-- [ ] All tools (filter by category, availability), My listings, My requests, Incoming requests.
+- [x] Request, approve, decline, cancel and return work. Overlapping approvals are rejected.
+- [x] All tools (filter by category, availability), My listings, My requests, Incoming requests.
 
 Automation
-- [ ] Creating a request or changing its status produces one email through n8n.
-- [ ] The daily workflow reminds each overdue borrower and writes the result back.
-- [ ] Bad, stale or cross-endpoint signatures are rejected in both directions.
-- [ ] Repeating a webhook, a claim or a write-back creates no second record or email.
-- [ ] A failed run is retried, then visible in the app's admin page and as an alert email.
-- [ ] Each loan shows recent activity such as "Reminder sent 2 days ago".
-- [ ] No secret appears in code or exported workflow JSON.
+- [x] Creating a request or changing its status produces one email through n8n.
+- [x] The daily workflow reminds each overdue borrower and writes the result back.
+- [x] Bad, stale or cross-endpoint signatures are rejected in both directions.
+- [x] Repeating a webhook, a claim or a write-back creates no second record or email.
+- [x] A failed run is retried, then visible in the app's admin page and as an alert email.
+- [x] Each loan shows recent activity such as "Reminder sent 2 days ago".
+- [x] No secret appears in code or exported workflow JSON.
 
 ## Testing strategy
 

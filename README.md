@@ -140,7 +140,7 @@ One case remains: if the mail server accepts a message but the connection drops 
 | n8n is down | The loan change is already saved. Convex retries for about 10 minutes, then marks the notification failed. A missed 09:00 run starts when n8n is back |
 | Email fails | 3 tries, then marked failed and an alert is sent. Other reminders in the batch are not affected |
 | Convex is down | n8n tries 5 times, then the run fails and an alert is sent |
-| n8n dies halfway | After 30 minutes Convex marks it "not confirmed". It may have been sent, so it is not sent again |
+| n8n dies halfway | An alert is sent when n8n restarts. After 30 minutes Convex marks it "not confirmed". It may have been sent, so it is not sent again |
 
 Failed and unconfirmed notifications are listed on the admin page. That matters when the mail server is the problem, because then the alert email fails too.
 
