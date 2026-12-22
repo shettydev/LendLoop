@@ -19,7 +19,11 @@ const drill = {
 export async function neighborhood() {
   const t = convexTest(schema, modules);
   const signIn = async (name: string) => {
-    const user = t.withIdentity({ name, email: `${name.split(" ")[0].toLowerCase()}@example.com` });
+    const user = t.withIdentity({
+      name,
+      email: `${name.split(" ")[0].toLowerCase()}@example.com`,
+      emailVerified: true,
+    });
     await user.mutation(api.users.store, {});
     return user;
   };

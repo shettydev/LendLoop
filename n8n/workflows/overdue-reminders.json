@@ -7,7 +7,7 @@
       "id": "80b5638a-299e-5b77-a31d-cefbb9e37689",
       "name": "Every day at 09:00",
       "type": "n8n-nodes-base.scheduleTrigger",
-      "typeVersion": 1.2,
+      "typeVersion": 1.4,
       "position": [
         0,
         0
@@ -20,12 +20,14 @@
               "triggerAtHour": 9
             }
           ]
-        }
-      }
+        },
+        "misfirePolicy": "coalesce"
+      },
+      "notes": "If n8n was down at 09:00, the run starts when it is back."
     },
     {
-      "id": "768976b1-7ead-5f77-860f-a28e4843f780",
-      "name": "Claim today's reminders",
+      "id": "8f6b0d8c-9afa-5d08-b244-65383dd1b50b",
+      "name": "Get today's unsent reminders",
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.2,
       "position": [
@@ -42,8 +44,8 @@
         "workflowInputs": {
           "mappingMode": "defineBelow",
           "value": {
-            "path": "/n8n/claim-overdue",
-            "body": "={{ ({ runId: $execution.id }) }}"
+            "path": "/n8n/overdue",
+            "body": "={{ ({}) }}"
           },
           "matchingColumns": [],
           "schema": [
@@ -104,9 +106,21 @@
         },
         "workflowInputs": {
           "mappingMode": "defineBelow",
-          "value": {},
+          "value": {
+            "id": "={{ $json.id }}"
+          },
           "matchingColumns": [],
-          "schema": [],
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            }
+          ],
           "attemptToConvertTypes": false,
           "convertFieldsToString": false
         },
@@ -122,14 +136,14 @@
       "main": [
         [
           {
-            "node": "Claim today's reminders",
+            "node": "Get today's unsent reminders",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Claim today's reminders": {
+    "Get today's unsent reminders": {
       "main": [
         [
           {

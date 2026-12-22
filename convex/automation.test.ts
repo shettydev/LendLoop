@@ -48,12 +48,12 @@ async function setup() {
 describe("signatures", () => {
   test("reject a wrong secret, an old request, another endpoint's request and no signature", async () => {
     const { t, call } = await setup();
-    const run = { runId: "1" };
-    expect((await call("/n8n/claim-overdue", run)).status).toBe(200);
-    expect((await call("/n8n/claim-overdue", run, { secret: WEBHOOK_SECRET })).status).toBe(401);
-    expect((await call("/n8n/claim-overdue", run, { sentAt: Date.now() - 6 * 60_000 })).status).toBe(401);
-    expect((await call("/n8n/claim-overdue", run, { signedPath: "/n8n/report" })).status).toBe(401);
-    expect((await t.fetch("/n8n/claim-overdue", { method: "POST", body: "{}" })).status).toBe(401);
+    const run = {};
+    expect((await call("/n8n/overdue", run)).status).toBe(200);
+    expect((await call("/n8n/overdue", run, { secret: WEBHOOK_SECRET })).status).toBe(401);
+    expect((await call("/n8n/overdue", run, { sentAt: Date.now() - 6 * 60_000 })).status).toBe(401);
+    expect((await call("/n8n/overdue", run, { signedPath: "/n8n/report" })).status).toBe(401);
+    expect((await t.fetch("/n8n/overdue", { method: "POST", body: "{}" })).status).toBe(401);
   });
 
   test("the webhook is signed and carries no personal data", async () => {
@@ -141,44 +141,75 @@ describe("request notifications", () => {
 });
 
 describe("overdue reminders", () => {
-  test("are claimed once per loan per day and written back once", async () => {
+  test("are created once per loan per day, claimed once and written back once", async () => {
     const { borrower, call, notifications, overdueLoan } = await setup();
     await overdueLoan();
+    const reminders = async () => (await notifications()).filter((n) => n.kind === "overdue");
 
-    const { result } = await call("/n8n/claim-overdue", { runId: "run-1" });
-    expect(result).toMatchObject([{ kind: "overdue", to: "bo@example.com", neighbor: "Lena P." }]);
-    expect((await call("/n8n/claim-overdue", { runId: "run-2" })).result).toEqual([]);
+    // The list holds IDs only. Asking again before anything is sent returns the same reminder.
+    const { result } = await call("/n8n/overdue", {});
+    const [{ id }] = result;
+    expect(result).toEqual([{ id }]);
+    expect((await call("/n8n/overdue", {})).result).toEqual([{ id }]);
 
-    const { id } = result[0];
+    expect((await call("/n8n/claim", { id, runId: "run-1" })).result).toMatchObject([
+      { kind: "overdue", to: "bo@example.com", neighbor: "Lena P." },
+    ]);
+    expect((await call("/n8n/claim", { id, runId: "run-2" })).result).toEqual([]);
+    expect((await call("/n8n/overdue", {})).result).toEqual([]);
+
     await call("/n8n/report", { id, status: "sent" });
-    const [sentOnce] = (await notifications()).filter((n) => n.kind === "overdue");
+    const sentOnce = await reminders();
     vi.advanceTimersByTime(1000);
     await call("/n8n/report", { id, status: "sent" });
     await call("/n8n/report", { id, status: "failed", error: "late duplicate" });
-    expect((await notifications()).filter((n) => n.kind === "overdue")).toEqual([sentOnce]);
-
-    expect((await call("/n8n/claim-overdue", { runId: "run-3" })).result).toEqual([]);
+    expect(await reminders()).toEqual(sentOnce);
+    expect((await call("/n8n/overdue", {})).result).toEqual([]);
     expect((await borrower.query(api.loans.mine, {}))[0].activity[0]).toMatchObject({ kind: "overdue", status: "sent" });
 
     vi.setSystemTime(Date.now() + 24 * 60 * 60 * 1000);
-    expect((await call("/n8n/claim-overdue", { runId: "run-4" })).result).toHaveLength(1);
+    expect((await call("/n8n/overdue", {})).result).toHaveLength(1);
   });
 
   test("a failed reminder can be picked up by a later run the same day", async () => {
-    const { call, notifications, overdueLoan } = await setup();
+    const { call, overdueLoan } = await setup();
     await overdueLoan();
-    const { result } = await call("/n8n/claim-overdue", { runId: "run-1" });
-    await call("/n8n/report", { id: result[0].id, status: "failed", error: "Mail server refused" });
-    expect((await call("/n8n/claim-overdue", { runId: "run-2" })).result).toMatchObject([{ id: result[0].id }]);
-    expect((await notifications()).filter((n) => n.kind === "overdue")).toHaveLength(1);
+    const [{ id }] = (await call("/n8n/overdue", {})).result;
+    await call("/n8n/claim", { id, runId: "run-1" });
+    await call("/n8n/report", { id, status: "failed", error: "Mail server refused" });
+    expect((await call("/n8n/overdue", {})).result).toEqual([{ id }]);
+    expect((await call("/n8n/claim", { id, runId: "run-2" })).result).toHaveLength(1);
+  });
+
+  test("one that no run ever claims is shown as failed", async () => {
+    const { call, notifications, overdueLoan, runScheduled } = await setup();
+    await overdueLoan();
+    await call("/n8n/overdue", {});
+    await runScheduled();
+    expect((await notifications()).find((n) => n.kind === "overdue")).toMatchObject({ status: "failed" });
   });
 
   test("skip loans that are returned or not yet due", async () => {
     const { lender, request, act, call, overdueLoan } = await setup();
     await act(lender, await overdueLoan(), "return");
     await act(lender, await request(0, 0), "approve");
-    expect((await call("/n8n/claim-overdue", { runId: "run-1" })).result).toEqual([]);
+    expect((await call("/n8n/overdue", {})).result).toEqual([]);
   });
+});
+
+test("an email that no longer makes sense is skipped", async () => {
+  const { lender, borrower, request, act, call, notifications, overdueLoan } = await setup();
+  await act(borrower, await request(), "cancel");
+  const [asked] = await notifications();
+  expect((await call("/n8n/claim", { id: asked._id, runId: "run-1" })).result).toEqual([]);
+
+  const late = await overdueLoan();
+  const [{ id }] = (await call("/n8n/overdue", {})).result;
+  await act(lender, late, "return");
+  expect((await call("/n8n/claim", { id, runId: "run-1" })).result).toEqual([]);
+
+  const skipped = (await notifications()).filter((n) => n.status === "skipped");
+  expect(skipped.map((n) => n.kind)).toEqual(["requested", "overdue"]);
 });
 
 test("automation functions are not public", () => {

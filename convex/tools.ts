@@ -34,13 +34,10 @@ export const listPublic = query({
   args: {},
   handler: async (ctx) => {
     const tools = await ctx.db.query("tools").order("desc").take(LIMIT);
-    const available = [];
-    for (const tool of tools) {
-      if ((await approvedLoans(ctx, tool._id)).length === 0) {
-        available.push({ name: tool.name, category: tool.category });
-      }
-    }
-    return available;
+    const loans = await Promise.all(tools.map((tool) => approvedLoans(ctx, tool._id)));
+    return tools
+      .filter((_, index) => loans[index].length === 0)
+      .map(({ name, category }) => ({ name, category }));
   },
 });
 

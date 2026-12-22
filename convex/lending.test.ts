@@ -64,6 +64,16 @@ describe("users", () => {
     expect(await admin.query(api.users.me, {})).toEqual({ displayName: "Ada Q.", role: "admin" });
   });
 
+  test("need a verified email, and keep names with rare characters", async () => {
+    const { t } = await neighborhood();
+    const sneaky = t.withIdentity({ name: "Not Lena", email: "lena@example.com", emailVerified: false });
+    await expect(sneaky.mutation(api.users.store, {})).rejects.toThrow("Verify your email");
+
+    const taro = t.withIdentity({ name: "Taro 𠮷田", email: "taro@example.com", emailVerified: true });
+    await taro.mutation(api.users.store, {});
+    expect((await taro.query(api.users.me, {}))?.displayName).toBe("Taro 𠮷.");
+  });
+
   test("never receive an email address", async () => {
     const { lender, borrower, admin, request } = await neighborhood();
     await request();
@@ -174,6 +184,17 @@ describe("loans", () => {
     await act(lender, rival, "decline");
     await expect(request(4, 5, bystander)).rejects.toThrow("already booked");
     await request(5, 6, bystander);
+  });
+
+  test("stay visible to the lender however many closed requests there are", async () => {
+    const { lender, borrower, bystander, request, act } = await neighborhood();
+    const active = await request(1, 2, bystander);
+    await act(lender, active, "approve");
+    for (let i = 0; i < 101; i++) await act(borrower, await request(5, 6), "cancel");
+
+    const incoming = await lender.query(api.loans.incoming, {});
+    expect(incoming[0]).toMatchObject({ _id: active, status: "approved" });
+    expect(incoming).toHaveLength(101);
   });
 
   test("a late tool blocks new loans until it is returned", async () => {

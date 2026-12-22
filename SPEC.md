@@ -36,8 +36,8 @@ n8n/            docker-compose, setup script, exported workflows
 3. **The lender marks a loan returned.** The borrower cannot close their own loan.
 4. **A borrower can cancel a request** that has not been answered.
 5. **An owner cannot delete a tool that is lent out; an admin can.** Loans keep the tool's name, so history survives. Open requests are declined and the borrowers notified.
-6. **Webhooks carry an event ID and nothing personal.** n8n claims the event from Convex and only then receives an address.
-7. **At most one reminder per loan per day.** If a run dies between claiming and confirming, the reminder is shown as unconfirmed, not sent twice.
+6. **Webhooks carry an event ID and nothing personal.** n8n claims each notification from Convex and only then receives an address.
+7. **At most one reminder per loan per day.** If a run dies between claiming and confirming, the notification is shown as unconfirmed, not sent twice.
 8. **Dates are calendar days in UTC.**
 
 ## Success criteria

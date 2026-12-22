@@ -31,7 +31,8 @@ export function ErrorNote({ children }: { children?: React.ReactNode }) {
   ) : null;
 }
 
-// A button that opens a native dialog. The content mounts on open, so forms always start fresh.
+// A button that opens a native dialog. The content mounts on open, so forms always start fresh. The
+// dialog itself stays mounted: the browser returns focus to the button only when it closes in place.
 export function DialogButton({
   label,
   title,
@@ -49,9 +50,9 @@ export function DialogButton({
 
   useLayoutEffect(() => {
     if (!open) return;
-    const element = dialog.current;
-    element?.showModal();
-    return () => element?.close();
+    const element = dialog.current!;
+    element.showModal();
+    return () => element.close();
   }, [open]);
 
   return (
@@ -59,19 +60,21 @@ export function DialogButton({
       <button type="button" className={className} onClick={() => setOpen(true)}>
         {label}
       </button>
-      {open && (
-        <dialog
-          ref={dialog}
-          aria-labelledby={titleId}
-          onClose={() => setOpen(false)}
-          className="m-auto w-[calc(100%-2rem)] max-w-md rounded-lg bg-surface p-6 text-ink"
-        >
-          <h2 id={titleId} className="mb-4 text-lg font-semibold">
-            {title}
-          </h2>
-          {children(() => setOpen(false))}
-        </dialog>
-      )}
+      <dialog
+        ref={dialog}
+        aria-labelledby={titleId}
+        onClose={() => setOpen(false)}
+        className="m-auto w-[calc(100%-2rem)] max-w-md rounded-lg bg-surface p-6 text-ink"
+      >
+        {open && (
+          <>
+            <h2 id={titleId} className="mb-4 text-lg font-semibold">
+              {title}
+            </h2>
+            {children(() => setOpen(false))}
+          </>
+        )}
+      </dialog>
     </>
   );
 }

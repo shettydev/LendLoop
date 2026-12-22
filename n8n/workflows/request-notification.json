@@ -39,6 +39,8 @@
         "dataPropertyName": "expected",
         "encoding": "hex"
       },
+      "onError": "continueRegularOutput",
+      "notes": "A malformed request must reach the check below and get a 401, not fail the run.",
       "credentials": {
         "crypto": {
           "id": "lendloopWebhook",
@@ -56,7 +58,7 @@
         0
       ],
       "parameters": {
-        "jsCode": "const { headers, body, expected } = $input.first().json;\nconst received = String(headers['x-lendloop-signature'] ?? '');\n\n// Compare every character, so timing does not reveal how much matched.\nlet difference = received.length ^ expected.length;\nfor (let i = 0; i < expected.length; i++) {\n  difference |= expected.charCodeAt(i) ^ (received.charCodeAt(i) || 0);\n}\nconst fresh = Math.abs(Date.now() - body.sentAt) < 5 * 60 * 1000;\n\nreturn [{ json: { valid: difference === 0 && fresh, id: body.id } }];"
+        "jsCode": "const { headers = {}, body, expected = '' } = $input.first().json;\nconst received = String(headers['x-lendloop-signature'] ?? '');\n\n// Compare every character, so timing does not reveal how much matched.\nlet difference = received.length ^ expected.length;\nfor (let i = 0; i < expected.length; i++) {\n  difference |= expected.charCodeAt(i) ^ (received.charCodeAt(i) || 0);\n}\nconst signed = /^[0-9a-f]{64}$/.test(expected) && difference === 0;\n// Only for JSON are the signed bytes and the parsed body the same thing.\nconst json = String(headers['content-type'] ?? '').startsWith('application/json');\nconst fresh = Math.abs(Date.now() - body?.sentAt) < 5 * 60 * 1000;\n\nreturn [{ json: { valid: signed && json && fresh, id: body?.id } }];"
       }
     },
     {
@@ -110,76 +112,12 @@
       }
     },
     {
-      "id": "6d72393a-436e-575d-a494-74d4ecb2e377",
-      "name": "Claim it from Convex",
+      "id": "a3c18dc6-fe65-51a2-8f1c-c8ef34fcd732",
+      "name": "Deliver it",
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.2,
       "position": [
         1100,
-        -100
-      ],
-      "parameters": {
-        "workflowId": {
-          "__rl": true,
-          "mode": "list",
-          "value": "lendloopConvexApi",
-          "cachedResultName": "LendLoop: call Convex (signed)"
-        },
-        "workflowInputs": {
-          "mappingMode": "defineBelow",
-          "value": {
-            "path": "/n8n/claim",
-            "body": "={{ ({ id: $('Check signature and age').item.json.id, runId: $execution.id }) }}"
-          },
-          "matchingColumns": [],
-          "schema": [
-            {
-              "id": "path",
-              "displayName": "path",
-              "type": "string",
-              "required": false,
-              "defaultMatch": false,
-              "display": true,
-              "canBeUsedToMatch": true
-            },
-            {
-              "id": "body",
-              "displayName": "body",
-              "type": "object",
-              "required": false,
-              "defaultMatch": false,
-              "display": true,
-              "canBeUsedToMatch": true
-            }
-          ],
-          "attemptToConvertTypes": false,
-          "convertFieldsToString": false
-        },
-        "options": {}
-      }
-    },
-    {
-      "id": "fb2a8370-dbf7-5852-8f25-405dbcc53939",
-      "name": "Stop if already claimed",
-      "type": "n8n-nodes-base.splitOut",
-      "typeVersion": 1,
-      "position": [
-        1320,
-        -100
-      ],
-      "parameters": {
-        "fieldToSplitOut": "result",
-        "options": {}
-      },
-      "notes": "A repeated webhook gets an empty list from Convex, so nothing runs after this node."
-    },
-    {
-      "id": "ce8a5d5b-c1d7-5121-8252-0b64bbedb0a1",
-      "name": "Deliver each one",
-      "type": "n8n-nodes-base.executeWorkflow",
-      "typeVersion": 1.2,
-      "position": [
-        1540,
         -100
       ],
       "parameters": {
@@ -191,9 +129,21 @@
         },
         "workflowInputs": {
           "mappingMode": "defineBelow",
-          "value": {},
+          "value": {
+            "id": "={{ $json.id }}"
+          },
           "matchingColumns": [],
-          "schema": [],
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            }
+          ],
           "attemptToConvertTypes": false,
           "convertFieldsToString": false
         },
@@ -276,29 +226,7 @@
       "main": [
         [
           {
-            "node": "Claim it from Convex",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Claim it from Convex": {
-      "main": [
-        [
-          {
-            "node": "Stop if already claimed",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Stop if already claimed": {
-      "main": [
-        [
-          {
-            "node": "Deliver each one",
+            "node": "Deliver it",
             "type": "main",
             "index": 0
           }

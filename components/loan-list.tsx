@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionArgs, FunctionReturnType } from "convex/server";
+import { useEffect, useState } from "react";
 import { api } from "@/convex/_generated/api";
 import { today } from "@/convex/dates";
 import { formatRange, timeAgo } from "@/lib/format";
@@ -46,6 +47,7 @@ export const DELIVERY = {
   sent: "sent",
   failed: "could not be sent",
   unconfirmed: "not confirmed",
+  skipped: "no longer needed",
 };
 
 export function MyRequests() {
@@ -69,6 +71,13 @@ export function IncomingRequests() {
 }
 
 export function LoanList({ loans, viewer, empty }: { loans?: Loan[]; viewer: Viewer; empty: string }) {
+  // Re-render every minute so "sent 2 minutes ago" and "Overdue" stay true on an open page.
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const timer = setInterval(() => tick((n) => n + 1), 60_000);
+    return () => clearInterval(timer);
+  }, []);
+
   if (!loans) return <Loading />;
   if (loans.length === 0) return <Empty>{empty}</Empty>;
   return (

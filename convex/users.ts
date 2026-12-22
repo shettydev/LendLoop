@@ -20,8 +20,11 @@ export const store = mutation({
       throw new ConvexError("The sign-in token has no email. Check the Clerk setup in the README.");
     }
 
+    // Notifications go to this address, and roles are granted by it, so it must belong to the caller.
+    if (!identity.emailVerified) throw new ConvexError("Verify your email address to continue.");
+
     const [first, ...rest] = (identity.name ?? "").split(/\s+/).filter(Boolean);
-    const initial = rest.at(-1)?.[0];
+    const [initial] = rest.at(-1) ?? ""; // Destructuring keeps characters like 𠮷 whole.
     const displayName = first ? (initial ? `${first} ${initial}.` : first) : "Neighbor";
     const profile = { displayName, email: identity.email };
 

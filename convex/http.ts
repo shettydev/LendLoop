@@ -21,9 +21,7 @@ function n8nRoute(path: string, handler: (ctx: ActionCtx, body: never) => Promis
 
 n8nRoute("/n8n/claim", (ctx, { id, runId }) => ctx.runMutation(internal.notifications.claim, { id, runId }));
 
-n8nRoute("/n8n/claim-overdue", (ctx, { runId }) =>
-  ctx.runMutation(internal.notifications.claimOverdue, { runId }),
-);
+n8nRoute("/n8n/overdue", (ctx) => ctx.runMutation(internal.notifications.overdue, {}));
 
 n8nRoute("/n8n/report", (ctx, { id, status, error }) =>
   ctx.runMutation(internal.notifications.report, { id, status, error }),

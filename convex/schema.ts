@@ -43,8 +43,8 @@ export default defineSchema({
     ),
   })
     .index("by_tool_status", ["toolId", "status"])
-    .index("by_owner", ["ownerId"])
-    .index("by_borrower", ["borrowerId"])
+    .index("by_owner", ["ownerId", "status"])
+    .index("by_borrower", ["borrowerId", "status"])
     .index("by_status_end", ["status", "endDate"]),
 
   // Outbox for n8n and the activity log shown on each loan.
@@ -66,6 +66,8 @@ export default defineSchema({
       v.literal("failed"),
       // n8n claimed it but never reported back. It may have been sent, so it is not retried.
       v.literal("unconfirmed"),
+      // The loan moved on before the email went out, so it would only confuse.
+      v.literal("skipped"),
     ),
     claimedBy: v.optional(v.string()),
     error: v.optional(v.string()),

@@ -1,6 +1,6 @@
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
-import type { Doc, Id } from "./_generated/dataModel";
+import type { Doc } from "./_generated/dataModel";
 import { env, internalAction, internalMutation, query, type MutationCtx } from "./_generated/server";
 import { requireAdmin } from "./access";
 import { today } from "./dates";
@@ -11,20 +11,24 @@ const RETRY_DELAYS = [30 * SECOND, 2 * 60 * SECOND, 8 * 60 * SECOND];
 // Longer than every retry above plus n8n's own, so only a lost run gets here.
 const EXPIRE_AFTER = 30 * 60 * SECOND;
 
-// Saves the notification in the same transaction as the loan change, so neither exists without
-// the other. n8n is called afterwards and can be down without blocking anyone.
-export async function notify(
-  ctx: MutationCtx,
-  fields: Pick<Doc<"notifications">, "loanId" | "recipientId" | "kind">,
-) {
+type NewNotification = Pick<Doc<"notifications">, "loanId" | "recipientId" | "kind">;
+
+async function enqueue(ctx: MutationCtx, fields: NewNotification) {
   const id = await ctx.db.insert("notifications", {
     ...fields,
     day: today(),
     status: "pending",
     updatedAt: Date.now(),
   });
-  await ctx.scheduler.runAfter(0, internal.notifications.dispatch, { id, attempt: 0 });
   await ctx.scheduler.runAfter(EXPIRE_AFTER, internal.notifications.giveUp, { id });
+  return id;
+}
+
+// Saves the notification in the same transaction as the loan change, so neither exists without
+// the other. n8n is called afterwards and can be down without blocking anyone.
+export async function notify(ctx: MutationCtx, fields: NewNotification) {
+  const id = await enqueue(ctx, fields);
+  await ctx.scheduler.runAfter(0, internal.notifications.dispatch, { id, attempt: 0 });
 }
 
 // Tells n8n that something happened. Only the ID is sent: n8n claims the details separately.
@@ -72,44 +76,51 @@ export const giveUp = internalMutation({
   },
 });
 
-// Only one n8n run can hold a notification. The same run may ask again (its request was retried),
-// and a failed one can be picked up by a later run.
-const claimable = (n: Doc<"notifications">, runId: string) =>
-  n.status === "failed" || (n.status === "pending" && (!n.claimedBy || n.claimedBy === runId));
-
-// The only place an email address leaves Convex: one recipient, only the fields the message uses.
-async function claimed(ctx: MutationCtx, id: Id<"notifications">, runId: string) {
-  await ctx.db.patch("notifications", id, { status: "pending", claimedBy: runId, error: undefined, updatedAt: Date.now() });
-  await ctx.scheduler.runAfter(EXPIRE_AFTER, internal.notifications.giveUp, { id });
-
-  const { loanId, recipientId, kind } = (await ctx.db.get("notifications", id))!;
-  const loan = (await ctx.db.get("loans", loanId))!;
-  const recipient = (await ctx.db.get("users", recipientId))!;
-  const other = await ctx.db.get("users", recipientId === loan.ownerId ? loan.borrowerId : loan.ownerId);
-  return {
-    id,
-    kind,
-    to: recipient.email,
-    neighbor: other?.displayName ?? "Your neighbor",
-    toolName: loan.toolName,
-    startDate: loan.startDate,
-    endDate: loan.endDate,
-  };
-}
-
+// Gives one n8n run the right to send a notification, and the details to do it. Everyone else gets
+// an empty list, so repeated webhooks, overlapping runs and restarted runs never email twice.
+// This is the only place an email address leaves Convex.
 export const claim = internalMutation({
   args: { id: v.id("notifications"), runId: v.string() },
   handler: async (ctx, { id, runId }) => {
     const notification = await ctx.db.get("notifications", id);
-    return notification && claimable(notification, runId) ? [await claimed(ctx, id, runId)] : [];
+    if (!notification) return [];
+    const { status, claimedBy, loanId, recipientId, kind } = notification;
+    // The same run may ask again: its first request may have been answered without it noticing.
+    if (status !== "failed" && !(status === "pending" && (!claimedBy || claimedBy === runId))) return [];
+
+    const loan = (await ctx.db.get("loans", loanId))!;
+    const outdated =
+      (kind === "requested" && loan.status !== "requested") || (kind === "overdue" && loan.status !== "approved");
+    await ctx.db.patch("notifications", id, {
+      status: outdated ? "skipped" : "pending",
+      claimedBy: runId,
+      error: undefined,
+      updatedAt: Date.now(),
+    });
+    if (outdated) return [];
+    await ctx.scheduler.runAfter(EXPIRE_AFTER, internal.notifications.giveUp, { id });
+
+    const recipient = (await ctx.db.get("users", recipientId))!;
+    const neighbor = await ctx.db.get("users", recipientId === loan.ownerId ? loan.borrowerId : loan.ownerId);
+    return [
+      {
+        id,
+        kind,
+        to: recipient.email,
+        neighbor: neighbor?.displayName ?? "Your neighbor",
+        toolName: loan.toolName,
+        startDate: loan.startDate,
+        endDate: loan.endDate,
+      },
+    ];
   },
 });
 
-// Finds overdue loans and claims today's reminder for each, in one transaction. Asking twice on the
-// same day returns only what has not been sent.
-export const claimOverdue = internalMutation({
-  args: { runId: v.string() },
-  handler: async (ctx, { runId }) => {
+// Finds overdue loans and returns the IDs of today's reminders that still need sending. Each loan
+// gets one reminder per day, however often this is called.
+export const overdue = internalMutation({
+  args: {},
+  handler: async (ctx) => {
     const day = today();
     const loans = await ctx.db
       .query("loans")
@@ -118,23 +129,16 @@ export const claimOverdue = internalMutation({
       .take(500);
 
     const reminders = [];
-    for (const loan of loans) {
+    for (const { _id: loanId, borrowerId } of loans) {
       const existing = await ctx.db
         .query("notifications")
-        .withIndex("by_loan_kind_day", (q) => q.eq("loanId", loan._id).eq("kind", "overdue").eq("day", day))
+        .withIndex("by_loan_kind_day", (q) => q.eq("loanId", loanId).eq("kind", "overdue").eq("day", day))
         .unique();
-      if (existing && !claimable(existing, runId)) continue;
-      const id =
-        existing?._id ??
-        (await ctx.db.insert("notifications", {
-          loanId: loan._id,
-          recipientId: loan.borrowerId,
-          kind: "overdue",
-          day,
-          status: "pending",
-          updatedAt: Date.now(),
-        }));
-      reminders.push(await claimed(ctx, id, runId));
+      if (!existing) {
+        reminders.push({ id: await enqueue(ctx, { loanId, recipientId: borrowerId, kind: "overdue" }) });
+      } else if (existing.status === "failed" || (existing.status === "pending" && !existing.claimedBy)) {
+        reminders.push({ id: existing._id });
+      }
     }
     return reminders;
   },

@@ -1,5 +1,6 @@
+import type { OrderedQuery } from "convex/server";
 import { ConvexError, v } from "convex/values";
-import type { Doc, Id } from "./_generated/dataModel";
+import type { DataModel, Doc, Id } from "./_generated/dataModel";
 import { mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { requireAdmin, requireUser } from "./access";
 import { isDate, today } from "./dates";
@@ -112,19 +113,37 @@ async function loanView(ctx: QueryCtx, loan: Doc<"loans">) {
   };
 }
 
-// shortcut: each view shows the newest 100 loans; paginate past that.
+// shortcut: each view shows up to 100 loans per open status and the newest 100 closed ones;
+// paginate past that.
 const LIMIT = 100;
+
+// Open loans come first and have their own limit, so closed ones can never push them out of view.
+async function loanViews(
+  ctx: QueryCtx,
+  withStatus: (status: Doc<"loans">["status"]) => OrderedQuery<DataModel["loans"]>,
+) {
+  const [requested, approved, ...closed] = await Promise.all(
+    (["requested", "approved", "declined", "cancelled", "returned"] as const).map((status) =>
+      withStatus(status).take(LIMIT),
+    ),
+  );
+  const newestClosed = closed
+    .flat()
+    .sort((a, b) => b._creationTime - a._creationTime)
+    .slice(0, LIMIT);
+  return Promise.all([...requested, ...approved, ...newestClosed].map((loan) => loanView(ctx, loan)));
+}
 
 export const mine = query({
   args: {},
   handler: async (ctx) => {
     const user = await requireUser(ctx);
-    const loans = await ctx.db
-      .query("loans")
-      .withIndex("by_borrower", (q) => q.eq("borrowerId", user._id))
-      .order("desc")
-      .take(LIMIT);
-    return Promise.all(loans.map((loan) => loanView(ctx, loan)));
+    return loanViews(ctx, (status) =>
+      ctx.db
+        .query("loans")
+        .withIndex("by_borrower", (q) => q.eq("borrowerId", user._id).eq("status", status))
+        .order("desc"),
+    );
   },
 });
 
@@ -132,12 +151,12 @@ export const incoming = query({
   args: {},
   handler: async (ctx) => {
     const user = await requireUser(ctx);
-    const loans = await ctx.db
-      .query("loans")
-      .withIndex("by_owner", (q) => q.eq("ownerId", user._id))
-      .order("desc")
-      .take(LIMIT);
-    return Promise.all(loans.map((loan) => loanView(ctx, loan)));
+    return loanViews(ctx, (status) =>
+      ctx.db
+        .query("loans")
+        .withIndex("by_owner", (q) => q.eq("ownerId", user._id).eq("status", status))
+        .order("desc"),
+    );
   },
 });
 
@@ -145,7 +164,11 @@ export const all = query({
   args: {},
   handler: async (ctx) => {
     await requireAdmin(ctx);
-    const loans = await ctx.db.query("loans").order("desc").take(LIMIT);
-    return Promise.all(loans.map((loan) => loanView(ctx, loan)));
+    return loanViews(ctx, (status) =>
+      ctx.db
+        .query("loans")
+        .withIndex("by_status_end", (q) => q.eq("status", status))
+        .order("desc"),
+    );
   },
 });

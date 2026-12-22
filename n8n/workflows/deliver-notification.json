@@ -4,8 +4,8 @@
   "active": false,
   "nodes": [
     {
-      "id": "05bdb39d-d516-587b-9dd4-59e02ecdc3a6",
-      "name": "One claimed notification",
+      "id": "c01f1e99-6fb1-56af-bc40-f2857f503c6a",
+      "name": "Notification ID",
       "type": "n8n-nodes-base.executeWorkflowTrigger",
       "typeVersion": 1.1,
       "position": [
@@ -13,8 +13,79 @@
         0
       ],
       "parameters": {
-        "inputSource": "passthrough"
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "id"
+            }
+          ]
+        }
       }
+    },
+    {
+      "id": "f0cb115f-a580-56ef-8606-de98de4567f0",
+      "name": "Claim it from Convex",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "lendloopConvexApi",
+          "cachedResultName": "LendLoop: call Convex (signed)"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "path": "/n8n/claim",
+            "body": "={{ ({ id: $json.id, runId: $execution.id }) }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "path",
+              "displayName": "path",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "body",
+              "displayName": "body",
+              "type": "object",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "27a345c5-bd65-5ea5-ae2b-17ee2e72515e",
+      "name": "Stop if not claimed",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "fieldToSplitOut": "result",
+        "options": {}
+      },
+      "notes": "Convex returns an empty list when another run has it, so repeated webhooks and restarted runs end here."
     },
     {
       "id": "737dece9-91fb-58c4-bbc9-00955d01559e",
@@ -22,7 +93,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        220,
+        660,
         0
       ],
       "parameters": {
@@ -35,7 +106,7 @@
       "type": "n8n-nodes-base.emailSend",
       "typeVersion": 2.1,
       "position": [
-        440,
+        880,
         0
       ],
       "parameters": {
@@ -65,7 +136,7 @@
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.2,
       "position": [
-        660,
+        1100,
         -100
       ],
       "parameters": {
@@ -114,7 +185,7 @@
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.2,
       "position": [
-        660,
+        1100,
         120
       ],
       "parameters": {
@@ -163,7 +234,7 @@
       "type": "n8n-nodes-base.stopAndError",
       "typeVersion": 1,
       "position": [
-        880,
+        1320,
         120
       ],
       "parameters": {
@@ -173,7 +244,29 @@
     }
   ],
   "connections": {
-    "One claimed notification": {
+    "Notification ID": {
+      "main": [
+        [
+          {
+            "node": "Claim it from Convex",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claim it from Convex": {
+      "main": [
+        [
+          {
+            "node": "Stop if not claimed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Stop if not claimed": {
       "main": [
         [
           {

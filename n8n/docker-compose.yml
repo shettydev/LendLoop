@@ -34,6 +34,7 @@ services:
       GENERIC_TIMEZONE: UTC
       # Execution data holds email addresses: keep failures only, for a week.
       EXECUTIONS_DATA_SAVE_ON_SUCCESS: none
+      EXECUTIONS_DATA_SAVE_MANUAL_EXECUTIONS: "false"
       EXECUTIONS_DATA_SAVE_ON_ERROR: all
       EXECUTIONS_DATA_MAX_AGE: 168
     extra_hosts:

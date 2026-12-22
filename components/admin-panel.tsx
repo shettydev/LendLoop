@@ -41,7 +41,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 function Problems() {
   const problems = useQuery(api.notifications.problems);
   if (!problems) return <Loading />;
-  if (problems.length === 0) return <Empty>Every notification was delivered.</Empty>;
+  if (problems.length === 0) return <Empty>No failed notifications.</Empty>;
   return (
     <ul className="rows">
       {problems.map((problem) => (
