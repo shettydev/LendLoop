@@ -1,0 +1,67 @@
+{
+  "id": "lendloopErrorAlert",
+  "name": "LendLoop: failure alert",
+  "active": false,
+  "nodes": [
+    {
+      "id": "db6968f0-3dcc-556b-9ce0-3e4275ec4e8b",
+      "name": "A workflow failed",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "82d48d0e-ab57-534e-b37a-f9260c71c85e",
+      "name": "Email the operator",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "fromEmail": "LendLoop <hello@lendloop.test>",
+        "toEmail": "ops@lendloop.test",
+        "subject": "=Workflow failed: {{ $json.workflow.name }}",
+        "emailFormat": "text",
+        "text": "=Failed at: {{ $json.execution?.lastNodeExecuted ?? 'the trigger' }}\nRun: {{ $json.execution?.url ?? 'not saved' }}\n\nOpen the run to see what happened. The details stay in n8n because they can include a neighbor's email address.",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "credentials": {
+        "smtp": {
+          "id": "lendloopMail",
+          "name": "LendLoop: mail"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 5000
+    }
+  ],
+  "connections": {
+    "A workflow failed": {
+      "main": [
+        [
+          {
+            "node": "Email the operator",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "all",
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "pinData": {}
+}

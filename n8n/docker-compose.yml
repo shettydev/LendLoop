@@ -1,0 +1,52 @@
+name: lendloop
+
+services:
+  # Runs once on every `up`: loads credentials from .env and workflows from ./workflows, then exits.
+  setup:
+    image: n8nio/n8n:2.49.9
+    entrypoint: ["sh", "/lendloop/setup.sh"]
+    environment:
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:?copy .env.example to .env and fill it in}
+      N8N_WEBHOOK_SECRET: ${N8N_WEBHOOK_SECRET:?copy .env.example to .env and fill it in}
+      N8N_CALLBACK_SECRET: ${N8N_CALLBACK_SECRET:?copy .env.example to .env and fill it in}
+      CONVEX_SITE_URL: ${CONVEX_SITE_URL:?copy .env.example to .env and fill it in}
+      ALERT_EMAIL: ${ALERT_EMAIL:?copy .env.example to .env and fill it in}
+      N8N_DIAGNOSTICS_ENABLED: "false"
+    volumes:
+      - n8n-data:/home/node/.n8n
+      - ./setup.sh:/lendloop/setup.sh:ro
+      - ./workflows:/lendloop/workflows:ro
+
+  n8n:
+    image: n8nio/n8n:2.49.9
+    restart: unless-stopped
+    depends_on:
+      setup:
+        condition: service_completed_successfully
+      mailpit:
+        condition: service_started
+    ports:
+      - "127.0.0.1:5678:5678"
+    # The HMAC secrets are not passed here. The running instance only has them as encrypted credentials.
+    environment:
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY}
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      GENERIC_TIMEZONE: UTC
+      # Execution data holds email addresses: keep failures only, for a week.
+      EXECUTIONS_DATA_SAVE_ON_SUCCESS: none
+      EXECUTIONS_DATA_SAVE_ON_ERROR: all
+      EXECUTIONS_DATA_MAX_AGE: 168
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - n8n-data:/home/node/.n8n
+
+  # Local inbox. Catches every email at http://localhost:8025 and sends nothing out.
+  mailpit:
+    image: axllent/mailpit:v1.35.1
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8025:8025"
+
+volumes:
+  n8n-data:

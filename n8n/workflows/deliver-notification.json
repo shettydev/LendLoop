@@ -1,0 +1,236 @@
+{
+  "id": "lendloopDeliver",
+  "name": "LendLoop: deliver one notification",
+  "active": false,
+  "nodes": [
+    {
+      "id": "05bdb39d-d516-587b-9dd4-59e02ecdc3a6",
+      "name": "One claimed notification",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "inputSource": "passthrough"
+      }
+    },
+    {
+      "id": "737dece9-91fb-58c4-bbc9-00955d01559e",
+      "name": "Write message",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const { id, kind, to, neighbor, toolName, startDate, endDate } = $input.first().json;\nconst dates = startDate === endDate ? startDate : `${startDate} to ${endDate}`;\n\nconst messages = {\n  requested: [\n    `${neighbor} wants to borrow your ${toolName}`,\n    `${neighbor} asked to borrow your ${toolName} (${dates}).\\n\\nOpen LendLoop to approve or decline.`,\n  ],\n  approved: [\n    `You can borrow the ${toolName}`,\n    `${neighbor} approved your request for the ${toolName} (${dates}).\\n\\nPlease return it by ${endDate}.`,\n  ],\n  declined: [\n    `Your request for the ${toolName} was declined`,\n    `The ${toolName} isn't available for ${dates}.\\n\\nOpen LendLoop to find another one.`,\n  ],\n  cancelled: [\n    `${neighbor} cancelled their request`,\n    `${neighbor} no longer needs your ${toolName} (${dates}). There is nothing for you to do.`,\n  ],\n  returned: [\n    `Thanks for returning the ${toolName}`,\n    `${neighbor} marked the ${toolName} as returned. This loan is closed.`,\n  ],\n  overdue: [\n    `Please return the ${toolName}`,\n    `The ${toolName} you borrowed from ${neighbor} was due back on ${endDate}.\\n\\nPlease return it, or let ${neighbor} know when you will.`,\n  ],\n};\n\nconst [subject, text] = messages[kind];\nreturn [{ json: { id, to, subject, text } }];"
+      }
+    },
+    {
+      "id": "dcc98bbe-c412-593f-a480-39a442f97602",
+      "name": "Send email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "fromEmail": "LendLoop <hello@lendloop.test>",
+        "toEmail": "={{ $json.to }}",
+        "subject": "={{ $json.subject }}",
+        "emailFormat": "text",
+        "text": "={{ $json.text }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "credentials": {
+        "smtp": {
+          "id": "lendloopMail",
+          "name": "LendLoop: mail"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "16e5e3f0-47cc-5b04-944d-6c69ae7f9cd7",
+      "name": "Tell Convex: sent",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        660,
+        -100
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "lendloopConvexApi",
+          "cachedResultName": "LendLoop: call Convex (signed)"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "path": "/n8n/report",
+            "body": "={{ ({ id: $('Write message').item.json.id, status: 'sent' }) }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "path",
+              "displayName": "path",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "body",
+              "displayName": "body",
+              "type": "object",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a6d6cc52-806a-5bfe-992f-81e4635daaf1",
+      "name": "Tell Convex: failed",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        660,
+        120
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "lendloopConvexApi",
+          "cachedResultName": "LendLoop: call Convex (signed)"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "path": "/n8n/report",
+            "body": "={{ ({ id: $('Write message').item.json.id, status: 'failed', error: 'The mail server did not accept the message' }) }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "path",
+              "displayName": "path",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "body",
+              "displayName": "body",
+              "type": "object",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "86fd3069-111b-5bd7-9ae7-f216fdb54cfe",
+      "name": "Fail this run",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        880,
+        120
+      ],
+      "parameters": {
+        "errorMessage": "The email could not be sent"
+      },
+      "notes": "Marks the run as failed, which starts the alert workflow."
+    }
+  ],
+  "connections": {
+    "One claimed notification": {
+      "main": [
+        [
+          {
+            "node": "Write message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write message": {
+      "main": [
+        [
+          {
+            "node": "Send email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send email": {
+      "main": [
+        [
+          {
+            "node": "Tell Convex: sent",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Tell Convex: failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tell Convex: failed": {
+      "main": [
+        [
+          {
+            "node": "Fail this run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "all",
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": "lendloopErrorAlert"
+  },
+  "pinData": {}
+}
