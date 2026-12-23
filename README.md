@@ -1,5 +1,20 @@
 # LendLoop
 
+<!--toc:start-->
+
+- [LendLoop](#lendloop)
+  - [Run it locally](#run-it-locally)
+    - [Try it](#try-it)
+    - [Checks](#checks)
+  - [Environment variables](#environment-variables)
+  - [Architecture](#architecture)
+  - [Automation](#automation)
+  - [Security](#security)
+  - [Data minimization](#data-minimization)
+  - [What I would change for production](#what-i-would-change-for-production)
+
+<!--toc:end-->
+
 **Borrow what you need. Lend what you don’t.**
 
 A neighborhood tool-lending board. Neighbors list tools and ask to borrow each other's. n8n emails people when a request changes and reminds borrowers who are late.
@@ -56,11 +71,11 @@ npm run dev
 cd n8n && docker compose up
 ```
 
-| | |
-|---|---|
-| App | http://localhost:3000 |
-| Emails (local inbox, nothing leaves your machine) | http://localhost:8025 |
-| n8n editor (asks you to create a local owner on first visit) | http://localhost:5678 |
+|                                                              |                       |
+| ------------------------------------------------------------ | --------------------- |
+| App                                                          | <http://localhost:3000> |
+| Emails (local inbox, nothing leaves your machine)            | <http://localhost:8025> |
+| n8n editor (asks you to create a local owner on first visit) | <http://localhost:5678> |
 
 `docker compose up` loads the credentials and publishes the workflows for you. The repository is the source of truth: changes made in the n8n editor are overwritten the next time you run it.
 
@@ -85,16 +100,16 @@ Using a cloud Convex deployment instead? It cannot reach `localhost`, so expose 
 
 ## Environment variables
 
-| Variable | Where | Purpose |
-|---|---|---|
-| `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY` | `.env.local` | Clerk |
-| `CONVEX_DEPLOYMENT`, `NEXT_PUBLIC_CONVEX_URL`, `NEXT_PUBLIC_CONVEX_SITE_URL` | `.env.local` | Written by the Convex CLI |
-| `CLERK_JWT_ISSUER_DOMAIN` | Convex | Whose sign-in tokens to accept |
-| `N8N_WEBHOOK_URL` | Convex | Where to send events |
-| `N8N_WEBHOOK_SECRET` | Convex and `n8n/.env` | Convex signs, n8n verifies |
-| `N8N_CALLBACK_SECRET` | Convex and `n8n/.env` | n8n signs, Convex verifies |
-| `N8N_ENCRYPTION_KEY` | `n8n/.env` | Encrypts credentials inside n8n |
-| `CONVEX_SITE_URL`, `ALERT_EMAIL` | `n8n/.env` | Where n8n calls Convex, and who hears about failed runs |
+| Variable                                                                     | Where                 | Purpose                                                 |
+| ---------------------------------------------------------------------------- | --------------------- | ------------------------------------------------------- |
+| `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`                      | `.env.local`          | Clerk                                                   |
+| `CONVEX_DEPLOYMENT`, `NEXT_PUBLIC_CONVEX_URL`, `NEXT_PUBLIC_CONVEX_SITE_URL` | `.env.local`          | Written by the Convex CLI                               |
+| `CLERK_JWT_ISSUER_DOMAIN`                                                    | Convex                | Whose sign-in tokens to accept                          |
+| `N8N_WEBHOOK_URL`                                                            | Convex                | Where to send events                                    |
+| `N8N_WEBHOOK_SECRET`                                                         | Convex and `n8n/.env` | Convex signs, n8n verifies                              |
+| `N8N_CALLBACK_SECRET`                                                        | Convex and `n8n/.env` | n8n signs, Convex verifies                              |
+| `N8N_ENCRYPTION_KEY`                                                         | `n8n/.env`            | Encrypts credentials inside n8n                         |
+| `CONVEX_SITE_URL`, `ALERT_EMAIL`                                             | `n8n/.env`            | Where n8n calls Convex, and who hears about failed runs |
 
 The Convex variables are declared in `convex/convex.config.ts`, so a deploy fails if one is missing.
 
@@ -111,14 +126,14 @@ flowchart LR
   N8N -->|4. signed result: sent or failed| Convex
 ```
 
-| Path | What is there |
-|---|---|
-| `convex/access.ts` | `requireUser` and `requireAdmin`, used by every non-public function |
-| `convex/tools.ts`, `loans.ts`, `users.ts` | The app's rules |
-| `convex/notifications.ts` | Outbox: send, retry, claim, record results |
-| `convex/signing.ts`, `http.ts` | HMAC, and the three endpoints n8n calls |
-| `n8n/workflows/` | Two main workflows and three they share |
-| `components/` | The UI, one file per view |
+| Path                                      | What is there                                                       |
+| ----------------------------------------- | ------------------------------------------------------------------- |
+| `convex/access.ts`                        | `requireUser` and `requireAdmin`, used by every non-public function |
+| `convex/tools.ts`, `loans.ts`, `users.ts` | The app's rules                                                     |
+| `convex/notifications.ts`                 | Outbox: send, retry, claim, record results                          |
+| `convex/signing.ts`, `http.ts`            | HMAC, and the three endpoints n8n calls                             |
+| `n8n/workflows/`                          | Two main workflows and three they share                             |
+| `components/`                             | The UI, one file per view                                           |
 
 **One record per loan.** A request and the loan it becomes are the same document: `requested → approved → returned`, or `declined` / `cancelled`. "Overdue" is worked out from the end date, never stored, so it cannot be wrong. Convex mutations are transactions, so two approvals for the same days cannot both succeed.
 
@@ -126,13 +141,13 @@ flowchart LR
 
 ## Automation
 
-| Workflow | Starts | Does |
-|---|---|---|
-| Request notification | Signed webhook from Convex | Verifies it, answers 202, delivers it |
-| Overdue reminders | Daily at 09:00 UTC | Fetches the IDs of today's unsent reminders, delivers each |
-| Deliver one notification | Called by both | Claims it, writes the message, emails it, reports the result |
-| Call Convex (signed) | Called by the others | The only place that signs and calls Convex |
-| Failure alert | Any failed run | Emails the operator a link to the run |
+| Workflow                 | Starts                     | Does                                                         |
+| ------------------------ | -------------------------- | ------------------------------------------------------------ |
+| Request notification     | Signed webhook from Convex | Verifies it, answers 202, delivers it                        |
+| Overdue reminders        | Daily at 09:00 UTC         | Fetches the IDs of today's unsent reminders, delivers each   |
+| Deliver one notification | Called by both             | Claims it, writes the message, emails it, reports the result |
+| Call Convex (signed)     | Called by the others       | The only place that signs and calls Convex                   |
+| Failure alert            | Any failed run             | Emails the operator a link to the run                        |
 
 **Why n8n claims before sending.** Convex retries a webhook when it gets no answer, even if n8n did receive it. So a run must first claim the notification, and only one run can. Repeated webhooks, a second reminder run, a restarted run and repeated results all change nothing. A claim is also refused when the email no longer makes sense, such as a request that was cancelled in the meantime.
 
@@ -140,12 +155,12 @@ One case remains: if the mail server accepts a message but the connection drops 
 
 **When something breaks**
 
-| Failure | What happens |
-|---|---|
-| n8n is down | The loan change is already saved. Convex retries for about 10 minutes, then marks the notification failed. A missed 09:00 run starts when n8n is back |
-| Email fails | 3 tries, then marked failed and an alert is sent. Other reminders in the batch are not affected |
-| Convex is down | n8n tries 5 times, then the run fails and an alert is sent |
-| n8n dies halfway | An alert is sent when n8n restarts. After 30 minutes Convex marks it "not confirmed". It may have been sent, so it is not sent again |
+| Failure          | What happens                                                                                                                                          |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| n8n is down      | The loan change is already saved. Convex retries for about 10 minutes, then marks the notification failed. A missed 09:00 run starts when n8n is back |
+| Email fails      | 3 tries, then marked failed and an alert is sent. Other reminders in the batch are not affected                                                       |
+| Convex is down   | n8n tries 5 times, then the run fails and an alert is sent                                                                                            |
+| n8n dies halfway | An alert is sent when n8n restarts. After 30 minutes Convex marks it "not confirmed". It may have been sent, so it is not sent again                  |
 
 Failed and unconfirmed notifications are listed on the admin page. That matters when the mail server is the problem, because then the alert email fails too.
 
@@ -153,12 +168,12 @@ Failed and unconfirmed notifications are listed on the admin page. That matters 
 
 **Access is enforced in Convex.** The UI hides buttons, but every function checks the caller itself.
 
-| | Visitor | User | Admin |
-|---|:-:|:-:|:-:|
-| See available tools (name, category) | ✓ | ✓ | ✓ |
-| List tools; edit and delete their own | | ✓ | ✓ |
-| Request tools; act on loans they are part of | | ✓ | ✓ |
-| Remove any listing, see all loans, set Trusted Lender | | | ✓ |
+|                                                       | Visitor | User | Admin |
+| ----------------------------------------------------- | :-----: | :--: | :---: |
+| See available tools (name, category)                  |    ✓    |  ✓   |   ✓   |
+| List tools; edit and delete their own                 |         |  ✓   |   ✓   |
+| Request tools; act on loans they are part of          |         |  ✓   |   ✓   |
+| Remove any listing, see all loans, set Trusted Lender |         |      |   ✓   |
 
 - Only the lender can approve, decline or mark a loan returned. An admin cannot act on other people's loans.
 - Roles are stored in Convex, not in the sign-in token, so a change applies at once. No public function can change a role.
