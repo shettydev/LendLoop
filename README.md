@@ -64,6 +64,11 @@ cd n8n && docker compose up
 
 `docker compose up` loads the credentials and publishes the workflows for you. The repository is the source of truth: changes made in the n8n editor are overwritten the next time you run it.
 
+**If something is off**
+
+- "Something went wrong" on the home page: Convex is not running. Start `npx convex dev`.
+- You switched to another Clerk app: create the `convex` JWT template there too, and set `CLERK_JWT_ISSUER_DOMAIN` again (step 3).
+
 Using a cloud Convex deployment instead? It cannot reach `localhost`, so expose n8n through a tunnel, set `N8N_WEBHOOK_URL` to that address, and set `CONVEX_SITE_URL` in `n8n/.env` to your `.convex.site` URL.
 
 ### Try it
